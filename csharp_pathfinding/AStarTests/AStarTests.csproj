@@ -27,7 +27,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\A_star\AStar.csproj" />
-    <ProjectReference Include="C:\Users\niceh\dev\CSharpUseful\NicUtils\NicUtils.csproj" />
+    <ProjectReference Include="..\CSharpUseful\NicUtils\NicUtils.csproj" />
   </ItemGroup>
 
 </Project>
