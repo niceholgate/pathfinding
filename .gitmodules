@@ -1,0 +1,3 @@
+[submodule "csharp_pathfinding/CSharpUseful"]
+	path = csharp_pathfinding/CSharpUseful
+	url = ../CSharpUseful
