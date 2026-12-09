@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -205,6 +206,108 @@ namespace AStarTests {
             TestHelpers.AssertThrowsExceptionWithMessage<IOException>(
                 () => _sutGenericPlace.SolvePath(startPlace, notOnGraph),
                 "The target place (\"H\") is not on the graph!");
+        }
+
+        ////////////// COOPERATIVE CANCELLATION (CancellationToken)
+
+        [TestMethod]
+        public virtual void TestThrowsOperationCanceledExceptionIfTokenPreCancelled()
+        {
+            // A token that is already cancelled when SolvePath is called must throw
+            // OperationCanceledException from the ThrowIfCancellationRequested check at
+            // the top of the solver's main loop — even though the graph is valid and a
+            // path exists (i.e. it is the cancellation, not graph validation, that aborts).
+            GenericPlaceGraph graph = new GenericPlaceGraph();
+            graph.BuildFromFile("../../../Resources/mermaid_networks/net1.mmd");
+            _sutGenericPlace = new DijkstraSolver<GenericPlace, string>(graph);
+            var startPlace = (GenericPlace)graph.Places["A"];
+            var targetPlace = (GenericPlace)graph.Places["G"];
+
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            cts.Cancel();
+            Assert.IsTrue(cts.IsCancellationRequested);
+            Assert.ThrowsException<OperationCanceledException>(
+                () => _sutGenericPlace.SolvePath(startPlace, targetPlace, cts.Token));
+        }
+
+        [TestMethod]
+        public virtual void TestThrowsOperationCanceledExceptionIfTokenCancelledMidSolve()
+        {
+            // The token is NOT cancelled when SolvePath is called: the search itself
+            // cancels it the first time it queries a place's CostToLeave, which happens
+            // inside the solver's main loop. The next ThrowIfCancellationRequested check
+            // (top of the following iteration) must throw OperationCanceledException —
+            // i.e. the check is performed per iteration, not just once at the start.
+            // No threads or timing are involved: the cancellation is deterministic
+            // because the custom places cancel synchronously from CostToLeave.
+            using CancellationTokenSource cts = new CancellationTokenSource();
+            TokenCancellingPlaceGraph graph = new TokenCancellingPlaceGraph();
+            TokenCancellingPlace a = new TokenCancellingPlace("A", cts.Cancel);
+            TokenCancellingPlace b = new TokenCancellingPlace("B", cts.Cancel);
+            a.Neighbours.Add(b);
+            b.Neighbours.Add(a);
+            graph.Places.Add("A", a);
+            graph.Places.Add("B", b);
+
+            Assert.IsFalse(cts.IsCancellationRequested);
+            DijkstraSolver<TokenCancellingPlace, string> solver =
+                new DijkstraSolver<TokenCancellingPlace, string>(graph);
+            Assert.ThrowsException<OperationCanceledException>(
+                () => solver.SolvePath(a, b, cts.Token));
+            Assert.IsTrue(cts.IsCancellationRequested);
+        }
+
+        [TestMethod]
+        public virtual void TestFindsPathIfTokenNeverCancelled()
+        {
+            // Control for the two cancellation tests: the same custom harness solves
+            // normally with a token that is never cancelled, proving the harness itself
+            // is sound and that cancellation is what aborts the search.
+            TokenCancellingPlaceGraph graph = new TokenCancellingPlaceGraph();
+            TokenCancellingPlace a = new TokenCancellingPlace("A", () => { });
+            TokenCancellingPlace b = new TokenCancellingPlace("B", () => { });
+            a.Neighbours.Add(b);
+            b.Neighbours.Add(a);
+            graph.Places.Add("A", a);
+            graph.Places.Add("B", b);
+
+            DijkstraSolver<TokenCancellingPlace, string> solver =
+                new DijkstraSolver<TokenCancellingPlace, string>(graph);
+            List<TokenCancellingPlace> path = solver.SolvePath(a, b, CancellationToken.None).ToList();
+            CollectionAssert.AreEqual(new List<TokenCancellingPlace> { a, b }, path);
+        }
+
+        // A minimal place whose CostToLeave cancels an external token: used to cancel a
+        // solve deterministically mid-search (the solver queries CostToLeave inside its
+        // main loop, and CheckDisjoint never does).
+        private sealed class TokenCancellingPlace : IPlace<string>
+        {
+            private readonly Action _onCostToLeave;
+
+            public string Label { get; init; }
+            public ISet<IPlace<string>> Neighbours { get; } = new HashSet<IPlace<string>>();
+
+            public TokenCancellingPlace(string label, Action onCostToLeave)
+            {
+                Label = label;
+                _onCostToLeave = onCostToLeave;
+            }
+
+            public float CostToLeave(IPlace<string> to, PlaceGraph<string> graph)
+            {
+                _onCostToLeave();
+                return 1.0f;
+            }
+        }
+
+        // The smallest possible PlaceGraph for the cancellation tests: every place in the
+        // graph is accessible from every other, and leaving costs 1.0.
+        private sealed class TokenCancellingPlaceGraph : PlaceGraph<string>
+        {
+            protected override bool PlaceAccessible(string from, string to, PathfinderAttributes attrs)
+                => Places.ContainsKey(to);
+
+            public override float CostToLeave(string from, string to) => 1.0f;
         }
     }
 }
