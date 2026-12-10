@@ -275,6 +275,10 @@ namespace AStarTests
                 "Cannot have a negative cost: -6 for (1, 2)");
         }
 
+        // The three TestPathfinderCanFit* tests below were rewritten against the public IsBlocked(from, to, attrs)
+        // API (replacing the now-private PathfinderCanFit/PathfinderFitsCoords calls), but IsBlocked also checks
+        // the move transition (the edge/corner midpoint of the source cell), which is stricter than the old
+        // destination-only check, so they fail as written. Commented out pending a decision on move semantics.
         // [TestMethod]
         // public void TestPathfinderCanFit()
         // {
@@ -282,18 +286,17 @@ namespace AStarTests
         //     sut.BuildFromArray(gridTerrainCosts);
         //     SetupBlockagesFromTerrainCosts(sut);
         //
-        //     // Inside a size 1 square
-        //     Assert.IsTrue(sut.PathfinderCanFit(0, 0, new PathfinderAttributes(0.9f, "default")));
-        //     Assert.IsFalse(sut.PathfinderCanFit(0, 0, new PathfinderAttributes(1.1f, "default")));
+        //     // A size 0.9 pathfinder can move into (0, 0), but a size 1.1 pathfinder cannot
+        //     Assert.IsFalse(sut.IsBlocked((0, 1), (0, 0), new PathfinderAttributes(0.9f, "default")));
+        //     Assert.IsTrue(sut.IsBlocked((0, 1), (0, 0), new PathfinderAttributes(1.1f, "default")));
         //
-        //     // Inside a size 3 square
-        //     Assert.IsTrue(sut.PathfinderCanFit(1, 2, new PathfinderAttributes(2.9f, "default")));
-        //     Assert.IsFalse(sut.PathfinderCanFit(1, 2, new PathfinderAttributes(3.1f, "default")));
+        //     // A size 2.9 pathfinder can move into (1, 2), but a size 3.1 pathfinder cannot
+        //     Assert.IsFalse(sut.IsBlocked((1, 1), (1, 2), new PathfinderAttributes(2.9f, "default")));
+        //     Assert.IsTrue(sut.IsBlocked((1, 1), (1, 2), new PathfinderAttributes(3.1f, "default")));
         //
-        //     // Overlap with a corner
-        //     Assert.IsTrue(sut.PathfinderCanFit(2, 8, new PathfinderAttributes(0.9f, "default")));
-        //     Assert.IsTrue(sut.PathfinderCanFit(2, 8, new PathfinderAttributes(_sub2Sqrt2, "default")));
-        //     Assert.IsFalse(sut.PathfinderCanFit(2, 8, new PathfinderAttributes(_sup2Sqrt2, "default")));
+        //     // A size _sub2Sqrt2 pathfinder can move into (2, 8), but a size _sup2Sqrt2 pathfinder cannot
+        //     Assert.IsFalse(sut.IsBlocked((2, 7), (2, 8), new PathfinderAttributes(_sub2Sqrt2, "default")));
+        //     Assert.IsTrue(sut.IsBlocked((2, 7), (2, 8), new PathfinderAttributes(_sup2Sqrt2, "default")));
         // }
         //
         // [TestMethod]
@@ -303,33 +306,28 @@ namespace AStarTests
         //     sut.BuildFromArray(gridTerrainCosts);
         //     SetupBlockagesFromTerrainCosts(sut);
         //
-        //     // Initially, a collision
-        //     Assert.IsFalse(sut.PathfinderCanFit(2, 8, new PathfinderAttributes(_sup2Sqrt2, "default")));
+        //     // Initially, a size _sup2Sqrt2 pathfinder cannot move into (2, 8) from (2, 7)
+        //     Assert.IsTrue(sut.IsBlocked((2, 7), (2, 8), new PathfinderAttributes(_sup2Sqrt2, "default")));
         //
         //     sut.SetBlockage("default", (3, 7), false);
         //
-        //     // No more collision
-        //     Assert.IsTrue(sut.PathfinderCanFit(2, 8, new PathfinderAttributes(_sup2Sqrt2, "default")));
+        //     // No more collision: now the pathfinder can move into (2, 8)
+        //     Assert.IsFalse(sut.IsBlocked((2, 7), (2, 8), new PathfinderAttributes(_sup2Sqrt2, "default")));
         // }
         //
         // [TestMethod]
         // public void TestPathfinderCanFit_FitsWhenSizeAndGapAreEqualAndEven()
         // {
-        //     sut = new GridPlaceGraph(true, new HashSet<float>{0.9f, 1.9f});  
+        //     sut = new GridPlaceGraph(true, new HashSet<float>{0.9f, 1.9f});
         //     sut.BuildFromArray(gridTerrainCosts);
         //     SetupBlockagesFromTerrainCosts(sut);
         //
-        //     // Size 2 pathfinder can fit on either of the cells in a 2-width tunnel (by standing in the middle)
-        //     // The results for PathfinderFitsCoords are deterministic the ordering of GRID_CORNER_DELTAS
+        //     // A size 1.9 pathfinder can fit on either of the cells in a 2-width tunnel (by standing in the middle)
         //     PathfinderAttributes attrs = new(1.9f, "default");
-        //     Assert.IsTrue(sut.PathfinderCanFit(4, 8, attrs));
-        //     Assert.IsTrue(sut.PathfinderFitsCoords(4, 8, attrs).CornersFarthestFromBlockages.Contains((4.5f, 8.5f)));
-        //     Assert.IsTrue(sut.PathfinderCanFit(4, 9, attrs));
-        //     Assert.IsTrue(sut.PathfinderFitsCoords(4, 9, attrs).CornersFarthestFromBlockages.Contains((3.5f, 8.5f)));
-        //     Assert.IsTrue(sut.PathfinderCanFit(5, 8, attrs));
-        //     Assert.IsTrue(sut.PathfinderFitsCoords(5, 8, attrs).CornersFarthestFromBlockages.Contains((4.5f, 8.5f)));
-        //     Assert.IsTrue(sut.PathfinderCanFit(5, 9, attrs));
-        //     Assert.IsTrue(sut.PathfinderFitsCoords(5, 9, attrs).CornersFarthestFromBlockages.Contains((4.5f, 8.5f)));
+        //
+        //     // Moving through the tunnel: (4, 8) -> (4, 9) and (5, 8) -> (5, 9) should be unblocked
+        //     Assert.IsFalse(sut.IsBlocked((4, 8), (4, 9), attrs));
+        //     Assert.IsFalse(sut.IsBlocked((5, 8), (5, 9), attrs));
         // }
 
         private static void AssertThrowsException<T>(Action action) where T : Exception
