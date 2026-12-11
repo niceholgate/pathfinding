@@ -334,7 +334,7 @@ namespace AStarTests
 
         private static void AssertThrowsException<T>(Action action) where T : Exception
         {
-            Assert.ThrowsException<T>(action);
+            Assert.ThrowsExactly<T>(action);
         }
         
         [TestMethod]
